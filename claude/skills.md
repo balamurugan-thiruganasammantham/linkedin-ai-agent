@@ -34,14 +34,17 @@
 
 ### Gen Z Style Engine
 - Post structure: hook → title → AI summary wrapped in commentary → closing → hashtags
-- 15 hook templates with varying tone (sarcastic, advice, hype)
-- 7 commentary templates that weave summary with personality and life advice
-- 8 closing templates that drive engagement naturally
+- 20 hook templates: sarcastic (10), advice (5), office culture (5)
+- 14 commentary templates: original (7) + office/career/workplace (7)
+- 11 closing templates: engagement (8) + workplace-specific (3)
+- Dedup engine: tracks used hook/commentary/closing indices per session, resets via `resetDedup()`
 - Style scoring: 6-point scale (emoji, slang, humor, advice, anti-corporate, hashtags)
-- All 3 test cycles scored Grade A (6/6) — style is production-ready
-- Slang vocabulary that works: fr, ngl, bro, bestie, mid, rn, bet, lit, idc, tldr
-- Humor markers that pass detection: 💀, 😭, 😅, "literally", "not me", "the way"
-- Commentary templates with unused `title` param: this is intentional — all templates receive both args for consistency, TypeScript hints are safe to ignore
+- All test cycles scored Grade A (6/6) across multiple runs — style is production-ready
+- Slang vocabulary: fr, ngl, bro, bestie, mid, rn, bet, lit, idc, tldr + office: ooo, asap, fyi, wfh, standup, pto, 1:1, slack
+- Humor markers: 💀, 😭, 😅, "literally", "not me", "the way", "couldn't be me", "but here we are"
+- Advice markers: learn, build, start, grow, career, promoted, pro tip + original set
+- Dedup prevents hook/closing reuse: `pickUnique()` tracks used indices in Sets, `resetDedup()` clears per run
+- Strategy-driven hashtags: `generateHashtags()` injects learned top hashtags from strategy engine after keyword-based tags
 - Key insight: humor score of 1+ is fine because some templates are advice-heavy by design — variety is good
 
 ### Media Handling

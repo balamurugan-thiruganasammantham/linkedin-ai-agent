@@ -23,7 +23,7 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const { discoverContent, getArticleAgeHours } = require('../scraper');
-const { generatePost, initModel, analyzeStyle } = require('../ai');
+const { generatePost, initModel, analyzeStyle, resetDedup } = require('../ai');
 const { prepareMedia, downloadPDF } = require('../media');
 const strategy = require('../strategy');
 const store = require('../../utils/store');
@@ -355,6 +355,7 @@ async function main() {
   console.log('');
 
   tl.clearOutputs();
+  resetDedup(); // Ensure no hook/closing reuse from previous runs
   tl.log('info', `Starting ${CYCLES} test cycle(s)...`);
   tl.log('info', `Outputs → test-output/`);
 

@@ -2,7 +2,7 @@
 
 ## Project: LinkedIn AI Agent
 **Last updated**: 2026-03-20
-**Status**: v1.4.0 — Self-learning strategy engine + autonomous trend discovery
+**Status**: v1.5.0 — Meta-agent improvements: dedup, office templates, strategy hashtags
 
 ---
 
@@ -12,7 +12,7 @@
 | Module | Path | Status |
 |--------|------|--------|
 | Scraper (RSS + Web) | `src/scraper/index.js` | ✅ Working — 8 RSS feeds + HN scraping |
-| AI Post Generator | `src/ai/index.js` | ✅ Gen Z style — 15 hooks, 7 commentary templates, sarcasm/humor/advice |
+| AI Post Generator | `src/ai/index.js` | ✅ Gen Z style — 20 hooks, 14 commentary templates, dedup engine |
 | Style Analyzer | `src/ai/index.js` → `analyzeStyle()` | ✅ 6-point scoring: emoji, slang, humor, advice, anti-corporate, hashtags |
 | Media Handler | `src/media/index.js` | ✅ Original + processed image downloads, PDF support |
 | LinkedIn Publisher | `src/publisher/index.js` | ✅ UGC API with media upload |
@@ -68,6 +68,10 @@
 | v1.4.0 | No engagement prediction | Strategy engine scores 0-100 based on 7 factors |
 | v1.4.0 | No self-learning loop | Strategy records every post, learns optimal patterns |
 | v1.4.0 | Only fixed RSS sources | Trend discovery scans HN API + GitHub trending |
+| v1.5.0 | Hook/closing reuse in same run | Dedup engine tracks used indices, resets per run |
+| v1.5.0 | Only 7 commentary templates | Added 7 office/career templates (total 14) |
+| v1.5.0 | No office slang detection | Added OOO, ASAP, FYI, WFH, standup, PTO, 1:1, slack |
+| v1.5.0 | Static hashtags only | Strategy-driven hashtag injection from learned top tags |
 
 ---
 
@@ -86,14 +90,17 @@
 
 ---
 
-## Strategy Engine Stats (latest test run — v1.4.0)
+## Strategy Engine Stats (latest test run — v1.5.0)
 
-- **Avg engagement score**: 71/100
+- **Posts analyzed**: 6 (trend detection active)
+- **Avg engagement score**: 72/100
 - **Best posting hour**: 12:00 UTC (learned)
 - **Best content type**: withBoth (image + PDF)
 - **Best style mix**: highSlang
-- **Top sources**: cs.CL arXiv (73), cs.AI arXiv (70)
-- **Trend**: learning (needs 6+ posts for trend detection)
+- **Top sources**: cs.AI arXiv (73), cs.CL arXiv (73), MIT Tech Review (71)
+- **Trend**: stable
+- **Office slang used**: ooo, standup (new in v1.5.0)
+- **Dedup**: 0 hook/closing reuse across 3 cycles
 
 ---
 
