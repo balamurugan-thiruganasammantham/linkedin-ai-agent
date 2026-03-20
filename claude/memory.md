@@ -2,7 +2,7 @@
 
 ## Project: LinkedIn AI Agent
 **Last updated**: 2026-03-20
-**Status**: v1.3.0 — Freshness filter + PDF pipeline + viral scoring
+**Status**: v1.4.0 — Self-learning strategy engine + autonomous trend discovery
 
 ---
 
@@ -20,7 +20,9 @@
 | Pipeline | `src/pipeline.js` | ✅ MODE-aware (dev skips LinkedIn) |
 | Health Server | `src/index.js` | ✅ /health with pipeline metrics |
 | Config Validator | `config/validate.js` | ✅ Startup validation |
-| Test Agent | `src/test-agent/index.js` | ✅ Multi-cycle runner with style scoring |
+| Strategy Engine | `src/strategy/index.js` | ✅ Self-learning: engagement scoring, optimal timing, style correlation |
+| Trend Discovery | `src/scraper/trends.js` | ✅ Autonomous: HN API trending + GitHub trending |
+| Test Agent | `src/test-agent/index.js` | ✅ Multi-cycle runner with style + engagement scoring |
 | Test Logger | `src/test-agent/test-logger.js` | ✅ Outputs to test-output/ with style-report.json |
 
 ### Infrastructure
@@ -63,6 +65,9 @@
 | v1.3.0 | No PDF sources in feeds | Added arXiv CS.AI, CS.CL, CS.LG RSS feeds |
 | v1.3.0 | Basic viral scoring | Added VIRAL_KEYWORDS (+3), aggressive recency bias (+8 for <6h) |
 | v1.3.0 | Some templates missed humor markers | Added 💀 and "literally" to advice-heavy templates |
+| v1.4.0 | No engagement prediction | Strategy engine scores 0-100 based on 7 factors |
+| v1.4.0 | No self-learning loop | Strategy records every post, learns optimal patterns |
+| v1.4.0 | Only fixed RSS sources | Trend discovery scans HN API + GitHub trending |
 
 ---
 
@@ -78,6 +83,17 @@
 - **Slang vocabulary used**: fr, ngl, lit, rn, bro, bestie, bet
 - **PDFs per run**: 3/3 (all from arXiv, real research papers)
 - **Content freshness**: All articles <8h old
+
+---
+
+## Strategy Engine Stats (latest test run — v1.4.0)
+
+- **Avg engagement score**: 71/100
+- **Best posting hour**: 12:00 UTC (learned)
+- **Best content type**: withBoth (image + PDF)
+- **Best style mix**: highSlang
+- **Top sources**: cs.CL arXiv (73), cs.AI arXiv (70)
+- **Trend**: learning (needs 6+ posts for trend detection)
 
 ---
 

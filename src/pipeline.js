@@ -1,7 +1,8 @@
 const { discoverContent } = require('./scraper');
-const { generatePost } = require('./ai');
+const { generatePost, analyzeStyle } = require('./ai');
 const { prepareMedia } = require('./media');
 const publisher = require('./publisher');
+const strategy = require('./strategy');
 const config = require('../config');
 const store = require('../utils/store');
 const logger = require('../utils/logger');
@@ -13,7 +14,7 @@ function acquireLock() {
   if (lockStartedAt) {
     const elapsed = Date.now() - lockStartedAt;
     if (elapsed < LOCK_TIMEOUT_MS) {
-      return false; // Still locked
+      return false;
     }
     logger.warn(`Pipeline lock expired after ${Math.round(elapsed / 1000)}s — forcing release`);
   }
@@ -40,11 +41,16 @@ async function runPipeline() {
     return;
   }
 
+  // Log current strategy recommendations
+  const recs = strategy.getRecommendations();
   logger.info('=== Pipeline started ===');
+  if (recs.totalPostsAnalyzed > 0) {
+    logger.info(`Strategy: ${recs.totalPostsAnalyzed} posts analyzed, best hour=${recs.bestPostingHour}, trend=${recs.improvementTrend}`);
+  }
   updateStatus({ lastRunAt: new Date().toISOString(), lastRunStatus: 'running' });
 
   try {
-    // Step 1: Discover content
+    // Step 1: Discover content (RSS + web + trends)
     const article = await discoverContent();
     if (!article) {
       logger.warn('No suitable content found. Skipping this cycle.');
@@ -54,17 +60,22 @@ async function runPipeline() {
 
     // Step 2: Generate post text
     const postText = await generatePost(article);
-    logger.info(`Generated post preview:\n${postText.substring(0, 200)}...`);
+    const styleScores = analyzeStyle(postText);
+    logger.info(`Generated post: ${postText.length} chars, style grade: ${styleScores.grade}`);
 
     // Step 3: Prepare media
     const media = await prepareMedia(article);
 
-    // Step 4: Publish to LinkedIn (only in production mode)
+    // Step 4: Score engagement potential
+    const engagementScore = strategy.scoreEngagement(article, postText, styleScores, media);
+    logger.info(`Engagement prediction: ${engagementScore}/100`);
+
+    // Step 5: Publish to LinkedIn (only in production mode)
     if (config.mode === 'production') {
       try {
         const postId = await publisher.publish(postText, media);
         store.markPosted(article.url);
-        logger.info(`=== Pipeline completed successfully. Post ID: ${postId} ===`);
+        logger.info(`=== Pipeline completed. Post ID: ${postId}, engagement: ${engagementScore}/100 ===`);
         updateStatus({ lastRunStatus: 'success', lastError: null });
       } catch (err) {
         if (err.message === 'LinkedIn access token not configured') {
@@ -77,21 +88,23 @@ async function runPipeline() {
         }
       }
     } else {
-      logger.info('[DEV MODE] LinkedIn publishing skipped. Generated post:');
+      logger.info('[DEV MODE] LinkedIn publishing skipped.');
       logger.info(`\n--- POST PREVIEW ---\n${postText}\n--- END PREVIEW ---`);
       store.markPosted(article.url);
       updateStatus({ lastRunStatus: 'dev_preview', lastError: null });
     }
+
+    // Step 6: Record in strategy engine (self-learning)
+    strategy.recordPost({ article, postText, styleScores, media, engagementScore });
+
   } catch (err) {
     logger.error(`Pipeline failed: ${err.message}`, err);
     updateStatus({ lastRunStatus: 'failed', lastError: err.message });
-    // Increment error count
     try {
       const { status } = require('./index');
       status.totalErrors = (status.totalErrors || 0) + 1;
     } catch { /* ignore */ }
   } finally {
-    // Increment total runs
     try {
       const { status } = require('./index');
       status.totalRuns = (status.totalRuns || 0) + 1;

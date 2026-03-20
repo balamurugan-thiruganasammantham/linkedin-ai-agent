@@ -1,6 +1,7 @@
 node_modules/
 .env
 data/posted_topics.json
+data/strategy.json
 data/cache/
 logs/
 test-output/

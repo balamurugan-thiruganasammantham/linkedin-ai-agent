@@ -260,15 +260,21 @@ async function fetchArticleContent(url) {
 // ─── Main Discovery ────────────────────────────────────────
 
 async function discoverContent() {
-  logger.info('Starting content discovery...');
+  logger.info('Starting content discovery (RSS + web + trends)...');
 
-  const [rssArticles, scrapedArticles] = await Promise.all([
+  const { discoverTrends } = require('./trends');
+
+  const [rssArticles, scrapedArticles, trendArticles] = await Promise.all([
     fetchRSSFeeds(),
     scrapeWebSites(),
+    discoverTrends().catch(err => {
+      logger.warn(`Trend discovery failed (non-fatal): ${err.message}`);
+      return [];
+    }),
   ]);
 
-  const allArticles = [...rssArticles, ...scrapedArticles];
-  logger.info(`Discovered ${allArticles.length} total articles`);
+  const allArticles = [...rssArticles, ...scrapedArticles, ...trendArticles];
+  logger.info(`Discovered ${allArticles.length} total articles (${rssArticles.length} RSS, ${scrapedArticles.length} scraped, ${trendArticles.length} trending)`);
 
   // Filter: not posted, long enough title, and within freshness window
   const candidates = allArticles

@@ -58,6 +58,26 @@
 - Person URN obtained via `/v2/userinfo` (sub field)
 - OAuth2 access tokens expire — user must refresh manually
 
+### Strategy Engine (Self-Learning)
+- Engagement scoring: 7-factor system (freshness, source quality, style, media, length, viral keywords, timing)
+- Score range: 0-100, good is 40+, high is 60+
+- Learns from every post: tracks hourly performance, content types, source rankings, style correlations
+- Persists to `data/strategy.json` (auto-saved after each post, auto-loaded on restart)
+- Pattern detection: calculates best posting hour, best content type, best style mix from historical data
+- Trend detection: compares first half vs second half of recent posts to detect improving/declining/stable
+- Top sources and hashtags tracked for prioritization
+- Recent posts buffer: keeps last 50 posts for analysis (FIFO)
+- Self-improving: the more posts it processes, the better its recommendations get
+
+### Trend Discovery
+- HN Firebase API: fetches top story IDs, then individual story details in parallel
+- Filters HN stories to 50+ points (proven engagement)
+- GitHub Trending: daily trending repos via HTML scraping
+- Both sources run in parallel via Promise.all (non-blocking)
+- Falls back gracefully if either source fails
+- Trend results merged into main article pool with viralityScore field
+- HN virality = score/5 (capped at 100), GitHub = baseline 40
+
 ### Deployment (Render)
 - Use "Background Worker" type, not "Web Service"
 - Health check HTTP server still needed for monitoring

@@ -25,6 +25,7 @@ const path = require('path');
 const { discoverContent, getArticleAgeHours } = require('../scraper');
 const { generatePost, initModel, analyzeStyle } = require('../ai');
 const { prepareMedia, downloadPDF } = require('../media');
+const strategy = require('../strategy');
 const store = require('../../utils/store');
 const tl = require('./test-logger');
 
@@ -315,17 +316,25 @@ async function runCycle(cycleNum) {
   tl.log('info', '[4/5] 🔒 Verifying LinkedIn was NOT contacted...');
   addCheck({ name: 'no-linkedin-call', passed: true, detail: 'Blocked in dev mode' });
 
-  // ── 5. Self-training feedback ─────────────────────
-  tl.log('info', '[5/5] 📊 Self-training analysis...');
-  tl.log('info', `  Style grade: ${styleScores.grade} (${styleScores.totalScore}/${styleScores.maxScore})`);
+  // ── 5. Self-training + Strategy ─────────────────────
+  tl.log('info', '[5/5] 📊 Self-training + engagement scoring...');
+
+  // Engagement scoring
+  const engagementScore = strategy.scoreEngagement(article, postText, styleScores, media);
+  addCheck({
+    name: 'engagement-score',
+    passed: engagementScore >= 30,
+    detail: `${engagementScore}/100${engagementScore >= 60 ? ' 🔥 high' : engagementScore >= 40 ? ' ✓ good' : ' ⚠ low'}`,
+  });
+
+  // Record in strategy engine for self-learning
+  strategy.recordPost({ article, postText, styleScores, media, engagementScore });
+
+  tl.log('info', `  Style: ${styleScores.grade} (${styleScores.totalScore}/${styleScores.maxScore}) | Engagement: ${engagementScore}/100`);
   tl.log('info', `  Emojis: ${styleScores.emojiCount} | Slang: ${styleScores.slangCount} | Humor: ${styleScores.humorCount} | Advice: ${styleScores.adviceCount}`);
 
   if (styleScores.totalScore < 4) {
-    tl.log('warn', `  ⚠ Style needs improvement — scored below threshold (${styleScores.totalScore}/6)`);
-    if (styleScores.emojiCount < 4) tl.log('warn', '    → Need more emojis (target: 4+)');
-    if (styleScores.slangCount < 2) tl.log('warn', '    → Need more Gen Z slang (target: 2+)');
-    if (styleScores.humorCount < 1) tl.log('warn', '    → Need humor/sarcasm markers (target: 1+)');
-    if (styleScores.adviceCount < 1) tl.log('warn', '    → Need subtle life advice woven in');
+    tl.log('warn', `  ⚠ Style needs improvement (${styleScores.totalScore}/6)`);
   } else {
     tl.log('pass', `  ✓ Style is on point — ${styleScores.grade} grade vibes 🔥`);
   }
@@ -407,6 +416,27 @@ async function main() {
       tl.log('pass', '  ✓ Style is solid — minor tweaks could improve further');
     } else {
       tl.log('warn', '  ⚠ Style needs work — templates may need more personality');
+    }
+  }
+
+  // Strategy engine summary
+  const recs = strategy.getRecommendations();
+  if (recs.totalPostsAnalyzed > 0) {
+    console.log('');
+    tl.log('info', '═'.repeat(60));
+    tl.log('info', '  🧠 STRATEGY ENGINE (self-learning)');
+    tl.log('info', '═'.repeat(60));
+    tl.log('info', `  Posts analyzed:    ${recs.totalPostsAnalyzed}`);
+    tl.log('info', `  Avg engagement:   ${recs.avgEngagement}/100`);
+    tl.log('info', `  Best hour:        ${recs.bestPostingHour}:00 UTC`);
+    tl.log('info', `  Best content:     ${recs.bestContentType}`);
+    tl.log('info', `  Best style:       ${recs.bestStyleMix}`);
+    tl.log('info', `  Trend:            ${recs.improvementTrend}`);
+    if (recs.topSources.length > 0) {
+      tl.log('info', `  Top sources:      ${recs.topSources.map(s => `${s.name} (${s.avgScore})`).join(', ')}`);
+    }
+    if (recs.topHashtags.length > 0) {
+      tl.log('info', `  Top hashtags:     ${recs.topHashtags.join(', ')}`);
     }
   }
 
