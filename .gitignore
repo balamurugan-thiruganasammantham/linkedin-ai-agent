@@ -1,0 +1,7 @@
+node_modules/
+.env
+data/posted_topics.json
+data/cache/
+logs/
+*.log
+.DS_Store

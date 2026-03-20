@@ -1,0 +1,18 @@
+services:
+  - type: worker
+    name: linkedin-ai-agent
+    env: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: node src/index.js
+    envVars:
+      - key: LINKEDIN_ACCESS_TOKEN
+        sync: false
+      - key: POST_FREQUENCY
+        value: daily
+      - key: DAILY_POST_HOUR
+        value: "9"
+      - key: LOG_LEVEL
+        value: info
+      - key: NODE_ENV
+        value: production
