@@ -1,6 +1,7 @@
 require('dotenv').config();
 
 const config = {
+  mode: (process.env.MODE || 'development').toLowerCase(),
   linkedin: {
     email: process.env.LINKEDIN_EMAIL,
     password: process.env.LINKEDIN_PASSWORD,

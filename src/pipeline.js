@@ -2,6 +2,7 @@ const { discoverContent } = require('./scraper');
 const { generatePost } = require('./ai');
 const { prepareMedia } = require('./media');
 const publisher = require('./publisher');
+const config = require('../config');
 const store = require('../utils/store');
 const logger = require('../utils/logger');
 
@@ -58,21 +59,28 @@ async function runPipeline() {
     // Step 3: Prepare media
     const media = await prepareMedia(article);
 
-    // Step 4: Publish to LinkedIn
-    try {
-      const postId = await publisher.publish(postText, media);
-      store.markPosted(article.url);
-      logger.info(`=== Pipeline completed successfully. Post ID: ${postId} ===`);
-      updateStatus({ lastRunStatus: 'success', lastError: null });
-    } catch (err) {
-      if (err.message === 'LinkedIn access token not configured') {
-        logger.warn('LinkedIn publishing skipped (no access token). Post content:');
-        logger.info(`\n--- POST PREVIEW ---\n${postText}\n--- END PREVIEW ---`);
+    // Step 4: Publish to LinkedIn (only in production mode)
+    if (config.mode === 'production') {
+      try {
+        const postId = await publisher.publish(postText, media);
         store.markPosted(article.url);
-        updateStatus({ lastRunStatus: 'preview_mode', lastError: null });
-      } else {
-        throw err;
+        logger.info(`=== Pipeline completed successfully. Post ID: ${postId} ===`);
+        updateStatus({ lastRunStatus: 'success', lastError: null });
+      } catch (err) {
+        if (err.message === 'LinkedIn access token not configured') {
+          logger.warn('LinkedIn publishing skipped (no access token). Post content:');
+          logger.info(`\n--- POST PREVIEW ---\n${postText}\n--- END PREVIEW ---`);
+          store.markPosted(article.url);
+          updateStatus({ lastRunStatus: 'preview_mode', lastError: null });
+        } else {
+          throw err;
+        }
       }
+    } else {
+      logger.info('[DEV MODE] LinkedIn publishing skipped. Generated post:');
+      logger.info(`\n--- POST PREVIEW ---\n${postText}\n--- END PREVIEW ---`);
+      store.markPosted(article.url);
+      updateStatus({ lastRunStatus: 'dev_preview', lastError: null });
     }
   } catch (err) {
     logger.error(`Pipeline failed: ${err.message}`, err);

@@ -3,5 +3,6 @@ node_modules/
 data/posted_topics.json
 data/cache/
 logs/
+test-output/
 *.log
 .DS_Store
