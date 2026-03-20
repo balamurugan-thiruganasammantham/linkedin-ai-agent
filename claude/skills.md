@@ -17,8 +17,13 @@
 ### Content Discovery
 - RSS feeds vary in reliability — some block bots (OpenAI returns 403)
 - Hacker News front page provides good trending tech content
-- Scoring system: +2 per positive keyword, -3 per negative keyword, +1-3 for recency
-- Typical run discovers 70-82 candidate articles from 8 feeds
+- arXiv RSS feeds (cs.AI, cs.CL, cs.LG) provide fresh papers with PDFs daily
+- Scoring system: +2 positive, -5 negative, +3 viral keywords, +1-8 recency
+- Freshness filter: MAX_AGE_HOURS=72 rejects stale content at discovery time
+- arXiv papers always have PDF links (format: arxiv.org/pdf/XXXX.XXXXX)
+- Parallel RSS fetching (Promise.all per feed) is faster than sequential
+- Typical run: 100+ articles from 10 feeds, arXiv dominates fresh content
+- PDF link extraction: check <a href> for .pdf or /pdf/ in both RSS content and article pages
 
 ### AI Summarization
 - Model load takes ~24 seconds on first run (cold start), ~2s if cached

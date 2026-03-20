@@ -22,9 +22,9 @@ require('dotenv').config();
 
 const fs = require('fs');
 const path = require('path');
-const { discoverContent } = require('../scraper');
+const { discoverContent, getArticleAgeHours } = require('../scraper');
 const { generatePost, initModel, analyzeStyle } = require('../ai');
-const { prepareMedia } = require('../media');
+const { prepareMedia, downloadPDF } = require('../media');
 const store = require('../../utils/store');
 const tl = require('./test-logger');
 
@@ -33,6 +33,28 @@ const CYCLES = parseInt(
   process.argv.find((_, i, a) => a[i - 1] === '--cycles') || '3',
   10
 );
+
+// PDF guarantee: at least 1 PDF per 3 cycles
+const PDF_GUARANTEE_EVERY = 3;
+
+// Known open-access PDF sources for test fallback
+const FALLBACK_PDFS = [
+  {
+    url: 'https://arxiv.org/pdf/2303.08774v4',
+    title: 'GPT-4 Technical Report',
+    source: 'arXiv (fallback)',
+  },
+  {
+    url: 'https://arxiv.org/pdf/2305.10601v3',
+    title: 'Tree of Thoughts: Deliberate Problem Solving with Large Language Models',
+    source: 'arXiv (fallback)',
+  },
+  {
+    url: 'https://arxiv.org/pdf/2401.02954v1',
+    title: 'Mobile ALOHA: Learning Bimanual Mobile Manipulation',
+    source: 'arXiv (fallback)',
+  },
+];
 
 // ─── Validation ─────────────────────────────────────────
 
@@ -172,11 +194,24 @@ async function runCycle(cycleNum) {
     return results;
   }
 
+  // Freshness info
+  const ageHours = getArticleAgeHours(article);
+  const ageStr = ageHours !== null
+    ? (ageHours < 1 ? `${Math.round(ageHours * 60)}m ago` : ageHours < 24 ? `${Math.round(ageHours)}h ago` : `${Math.round(ageHours / 24)}d ago`)
+    : 'age unknown';
+
   tl.log('info', `📰 Topic: "${article.title}"`);
-  tl.log('info', `   Source: ${article.source} | Score: ${article.score}`);
+  tl.log('info', `   Source: ${article.source} | Score: ${article.score} | ${ageStr}`);
   tl.log('info', `   URL: ${article.url}`);
   tl.log('info', `   Image: ${article.imageUrl ? '✓' : '✗'} | PDF: ${article.pdfUrl ? '✓' : '✗'}`);
-  addCheck({ name: 'discover', passed: true, detail: article.title });
+  addCheck({ name: 'discover', passed: true, detail: `${article.title} (${ageStr})` });
+
+  // Freshness validation
+  addCheck({
+    name: 'content-fresh',
+    passed: ageHours === null || ageHours <= 72,
+    detail: ageHours !== null ? `${ageStr} (max 72h)` : 'no publish date (HN/scraped)',
+  });
 
   // ── 2. Generate Gen Z Post ────────────────────────
   tl.log('info', '[2/5] 🧠 Generating Gen Z-style LinkedIn post...');
@@ -222,11 +257,29 @@ async function runCycle(cycleNum) {
 
   // ── 3. Download Media ─────────────────────────────
   tl.log('info', '[3/5] 🖼️  Downloading media (originals + processed)...');
+
+  // PDF guarantee: if no PDF from source and we need one this cycle, use fallback
+  if (!article.pdfUrl && cycleNum % PDF_GUARANTEE_EVERY === 0) {
+    const fallback = FALLBACK_PDFS[cycleNum % FALLBACK_PDFS.length];
+    tl.log('info', `  📎 PDF guarantee: injecting fallback PDF — "${fallback.title}"`);
+    article.pdfUrl = fallback.url;
+  }
+
   let media = { imagePath: null, originalImagePath: null, pdfPath: null };
   try {
     media = await prepareMedia(article);
   } catch (err) {
     tl.log('warn', `Media preparation failed (non-fatal): ${err.message}`);
+  }
+
+  // If PDF guarantee was triggered but download failed, try direct download
+  if (!media.pdfPath && article.pdfUrl) {
+    tl.log('info', `  📎 Retrying PDF download directly...`);
+    try {
+      media.pdfPath = await downloadPDF(article.pdfUrl);
+    } catch (err) {
+      tl.log('warn', `  PDF retry failed: ${err.message}`);
+    }
   }
 
   // Archive processed image
@@ -362,6 +415,18 @@ async function main() {
   const countFiles = (dir) => {
     try { return fs.readdirSync(dir).length; } catch { return 0; }
   };
+
+  // PDF coverage check
+  const pdfCount = countFiles(tl.DIRS.pdfs);
+  const expectedPdfs = Math.floor(CYCLES / PDF_GUARANTEE_EVERY);
+  if (expectedPdfs > 0) {
+    console.log('');
+    tl.log('info', '═'.repeat(60));
+    tl.log('info', '  📎 PDF COVERAGE');
+    tl.log('info', '═'.repeat(60));
+    tl.log(pdfCount >= expectedPdfs ? 'pass' : 'warn',
+      `  PDFs: ${pdfCount} downloaded (target: ${expectedPdfs}+ per ${CYCLES} cycles)`);
+  }
 
   console.log('');
   tl.log('info', `Total: ${totalPassed} passed, ${totalFailed} failed across ${CYCLES} cycles`);

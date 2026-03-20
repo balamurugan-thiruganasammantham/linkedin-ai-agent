@@ -24,14 +24,19 @@ const config = {
   port: parseInt(process.env.PORT || '3000', 10),
 
   rssFeeds: [
+    // Tech news (fresh, high-volume)
     'https://news.ycombinator.com/rss',
     'https://feeds.feedburner.com/TechCrunch/',
-    'https://www.artificialintelligence-news.com/feed/',
-    'https://machinelearningmastery.com/feed/',
-    'https://blog.google/technology/ai/rss/',
-    'https://www.technologyreview.com/feed/',
-    'https://towardsdatascience.com/feed',
     'https://venturebeat.com/category/ai/feed/',
+    'https://www.technologyreview.com/feed/',
+    'https://www.artificialintelligence-news.com/feed/',
+    // Research / PDFs (arXiv CS.AI, CS.CL, CS.LG)
+    'https://rss.arxiv.org/rss/cs.AI',
+    'https://rss.arxiv.org/rss/cs.CL',
+    'https://rss.arxiv.org/rss/cs.LG',
+    // More tech sources
+    'https://blog.google/technology/ai/rss/',
+    'https://towardsdatascience.com/feed',
   ],
 
   scrapeSites: [

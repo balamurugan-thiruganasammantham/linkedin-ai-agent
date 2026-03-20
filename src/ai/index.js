@@ -84,13 +84,13 @@ const HOOKS = [
 // Commentary style — sarcastic analysis with hidden wisdom
 const COMMENTARY_TEMPLATES = [
   (summary, title) =>
-    `so basically — ${summary}\n\nlet that sink in for a sec. 🚿\n\nwhile everyone's arguing about whether AI will "take our jobs," actual builders are out here making moves. the gap between "talking about tech" and "building with tech" has never been wider.\n\nyou can either watch from the sidelines or get in the game. no pressure tho 😌`,
+    `so basically — ${summary}\n\nlet that sink in for a sec. 🚿\n\nthe way everyone's arguing about whether AI will "take our jobs" while actual builders are out here making moves 💀 the gap between "talking about tech" and "building with tech" has literally never been wider.\n\nyou can either watch from the sidelines or get in the game. no pressure tho 😌`,
 
   (summary, title) =>
     `here's the tldr because i know y'all don't click links:\n\n${summary}\n\nnow here's what nobody's saying — this isn't just another headline. this is the kind of shift that quietly changes entire industries while we're busy doom-scrolling.\n\nmy unsolicited advice? 🎯 start learning about this NOW. not tomorrow. not "when you have time." NOW. future you will send a thank you card fr 💌`,
 
   (summary, title) =>
-    `${summary}\n\nand honestly? this hit different. 😤\n\nwe're living in an era where the biggest flex isn't your job title — it's how fast you can learn and adapt. the people winning right now aren't the smartest in the room. they're the ones who refused to stop being curious.\n\nstay hungry, stay humble, stay building 🔨`,
+    `${summary}\n\nand honestly? this hit different. 😤\n\nthe way we're literally living in the future and most people don't even realize it 💀\n\nthe biggest flex isn't your job title — it's how fast you can learn and adapt. the people winning rn aren't the smartest in the room. they're the ones who refused to stop being curious.\n\nstay hungry, stay humble, stay building 🔨`,
 
   (summary, title) =>
     `${summary}\n\ni'm not gonna lie, when i first saw "${title}" i almost scrolled past it. glad i didn't 😅\n\nhere's my take: we're at this crazy inflection point where knowing about this stuff isn't optional anymore — it's survival. not trying to be dramatic but also... kinda am.\n\nthe best time to start learning was yesterday. second best time? rn. literally right now. go. 🚀`,
@@ -102,7 +102,7 @@ const COMMENTARY_TEMPLATES = [
     `${summary}\n\nno but fr — can we normalize being excited about tech without being called a "nerd"?? 🤓\n\nthe irony is that the same people who make fun of us for geeking out about this stuff will be asking us to explain it to them in 6 months. tale as old as time.\n\nanyway, moral of the story: keep being unapologetically curious. it's literally your superpower 💪`,
 
   (summary, title) =>
-    `another day another "the future is here" moment 🤖\n\n${summary}\n\nbut real talk — behind every headline like this, there are thousands of engineers, researchers, and builders who didn't sleep so the rest of us could tweet about it.\n\nso before you scroll:\n1. appreciate the builders 👏\n2. ask yourself what YOU'RE building\n3. if the answer is "nothing yet" — that's okay. start today.\n\nno gatekeeping, no judgment. just growth 🌱`,
+    `another day another "the future is here" moment 🤖\n\n${summary}\n\nnot me literally reading research papers on linkedin at 2am but here we are 💀\n\nbut real talk — behind every headline like this, there are thousands of engineers, researchers, and builders who didn't sleep so the rest of us could tweet about it.\n\nso before you scroll:\n1. appreciate the builders 👏\n2. ask yourself what YOU'RE building\n3. if the answer is "nothing yet" — that's okay. start today.\n\nno gatekeeping, no judgment. just growth 🌱`,
 ];
 
 // Closing lines — engagement bait but make it genuine

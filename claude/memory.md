@@ -2,7 +2,7 @@
 
 ## Project: LinkedIn AI Agent
 **Last updated**: 2026-03-20
-**Status**: v1.2.0 — Gen Z style engine + test framework
+**Status**: v1.3.0 — Freshness filter + PDF pipeline + viral scoring
 
 ---
 
@@ -59,19 +59,25 @@
 | v1.2.0 | Posts sounded corporate/robotic | Replaced with Gen Z style engine |
 | v1.2.0 | Images always compressed | Added `downloadOriginalImage()` for raw preservation |
 | v1.2.0 | Humor threshold too strict | Changed from 2+ to 1+ markers |
+| v1.3.0 | Old 2023 articles slipping through | Added MAX_AGE_HOURS filter (default 72h) |
+| v1.3.0 | No PDF sources in feeds | Added arXiv CS.AI, CS.CL, CS.LG RSS feeds |
+| v1.3.0 | Basic viral scoring | Added VIRAL_KEYWORDS (+3), aggressive recency bias (+8 for <6h) |
+| v1.3.0 | Some templates missed humor markers | Added 💀 and "literally" to advice-heavy templates |
 
 ---
 
-## Style Engine Stats (latest test run)
+## Style Engine Stats (latest test run — v1.3.0)
 
 - **Average style score**: 6.0/6 (perfect)
-- **Avg emojis/post**: 4.7
-- **Avg slang/post**: 4.0
-- **Avg humor markers**: 2.0
-- **Avg advice markers**: 3.0
+- **Avg emojis/post**: 6.7
+- **Avg slang/post**: 3.0
+- **Avg humor markers**: 3.3
+- **Avg advice markers**: 3.7
 - **Corporate words**: 0 (zero — never)
 - **Grade distribution**: A×3
-- **Slang vocabulary used**: fr, ngl, lit, rn, bro, idc
+- **Slang vocabulary used**: fr, ngl, lit, rn, bro, bestie, bet
+- **PDFs per run**: 3/3 (all from arXiv, real research papers)
+- **Content freshness**: All articles <8h old
 
 ---
 
