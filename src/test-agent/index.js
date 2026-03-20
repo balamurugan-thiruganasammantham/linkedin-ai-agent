@@ -1,25 +1,29 @@
 #!/usr/bin/env node
 /**
- * Test Agent Runner
+ * Test Agent Runner — Gen Z Style Edition
  *
  * Runs the full content pipeline in development mode:
- *   1. Discovers content (real RSS + scraping)
- *   2. Generates LinkedIn post via AI
- *   3. Downloads media (images / PDFs)
- *   4. Validates every output
- *   5. Archives everything to /test-output/
+ *   1. Discovers trending content (real RSS + scraping)
+ *   2. Generates Gen Z-style LinkedIn post via AI
+ *   3. Downloads ORIGINAL images (no compression) + PDFs
+ *   4. Validates content, style, media, and tone
+ *   5. Scores each post for slang/emoji/humor/advice
+ *   6. Archives everything to /test-output/
+ *   7. Writes self-training report for style improvement
  *
- * LinkedIn is NEVER contacted — all outputs stay local.
+ * LinkedIn is NEVER contacted.
  *
  * Usage:
  *   npm run test:agent             # 3 cycles (default)
  *   npm run test:agent -- --cycles 5
  */
-process.env.MODE = 'development'; // Force dev mode regardless of .env
+process.env.MODE = 'development';
 require('dotenv').config();
 
+const fs = require('fs');
+const path = require('path');
 const { discoverContent } = require('../scraper');
-const { generatePost, initModel } = require('../ai');
+const { generatePost, initModel, analyzeStyle } = require('../ai');
 const { prepareMedia } = require('../media');
 const store = require('../../utils/store');
 const tl = require('./test-logger');
@@ -29,10 +33,9 @@ const CYCLES = parseInt(
   process.argv.find((_, i, a) => a[i - 1] === '--cycles') || '3',
   10
 );
-const MIN_WORDS = 100;
-const MAX_WORDS = 300;
 
-// ─── Validation helpers ─────────────────────────────────
+// ─── Validation ─────────────────────────────────────────
+
 function wordCount(text) {
   return text.split(/\s+/).filter(Boolean).length;
 }
@@ -48,26 +51,23 @@ function validateDescription(postText, topic) {
   }
   checks.push({ name: 'non-empty', passed: true, detail: `${postText.length} chars` });
 
-  // Word count 100–300
-  const wcOk = wc >= MIN_WORDS && wc <= MAX_WORDS;
-  // We allow some tolerance — AI posts include hashtags, source lines, etc.
-  // Soft validation: warn if outside range but only fail if egregiously off
-  const wcHard = wc >= 15 && wc <= 500;
+  // Word count (Gen Z posts are punchier — 40-500 is acceptable)
+  const wcHard = wc >= 30 && wc <= 500;
   checks.push({
     name: 'word-count',
     passed: wcHard,
-    detail: `${wc} words (target: ${MIN_WORDS}–${MAX_WORDS})${!wcOk ? ' ⚠ outside ideal range' : ''}`,
+    detail: `${wc} words${!wcHard ? ' ✗ outside acceptable range (30-500)' : ''}`,
   });
 
   // Contains hashtags
   const hashtags = (postText.match(/#\w+/g) || []);
   checks.push({
     name: 'has-hashtags',
-    passed: hashtags.length > 0,
+    passed: hashtags.length >= 3,
     detail: `${hashtags.length} hashtags: ${hashtags.join(', ')}`,
   });
 
-  // Topic relevance — at least one word from the topic appears in the post
+  // Topic relevance
   const topicWords = topic.toLowerCase().split(/\s+/).filter(w => w.length > 3);
   const postLower = postText.toLowerCase();
   const matchedWords = topicWords.filter(w => postLower.includes(w));
@@ -76,15 +76,58 @@ function validateDescription(postText, topic) {
     name: 'topic-relevant',
     passed: relevant,
     detail: relevant
-      ? `Matched words: ${matchedWords.join(', ') || '(short title, skipped)'}`
-      : `No topic words found in post. Topic: "${topic}"`,
+      ? `Matched: ${matchedWords.join(', ') || '(short title)'}`
+      : `No topic words found. Topic: "${topic}"`,
+  });
+
+  return checks;
+}
+
+function validateStyle(styleScores) {
+  const checks = [];
+
+  checks.push({
+    name: 'has-emojis',
+    passed: styleScores.emojiScore === 1,
+    detail: `${styleScores.emojiCount} emojis (target: 4-18)`,
+  });
+
+  checks.push({
+    name: 'has-slang',
+    passed: styleScores.slangScore === 1,
+    detail: `${styleScores.slangCount} slang words: ${(styleScores.slangUsed || []).join(', ') || 'none'}`,
+  });
+
+  checks.push({
+    name: 'has-humor',
+    passed: styleScores.humorScore === 1,
+    detail: `${styleScores.humorCount} humor markers (target: 1+)`,
+  });
+
+  checks.push({
+    name: 'has-advice',
+    passed: styleScores.adviceScore === 1,
+    detail: `${styleScores.adviceCount} advice markers`,
+  });
+
+  checks.push({
+    name: 'not-corporate',
+    passed: styleScores.antiCorporateScore === 1,
+    detail: styleScores.corporateCount === 0
+      ? 'no corporate buzzwords detected'
+      : `${styleScores.corporateCount} corporate words found`,
+  });
+
+  checks.push({
+    name: 'style-grade',
+    passed: styleScores.totalScore >= 4,
+    detail: `Grade: ${styleScores.grade} (${styleScores.totalScore}/${styleScores.maxScore})`,
   });
 
   return checks;
 }
 
 function validateFile(filePath, label) {
-  const fs = require('fs');
   if (!filePath) {
     return { name: label, passed: true, detail: 'skipped (no source URL)' };
   }
@@ -100,57 +143,60 @@ function validateFile(filePath, label) {
 // ─── Single Cycle ────────────────────────────────────────
 async function runCycle(cycleNum) {
   tl.log('info', `\n${'═'.repeat(60)}`);
-  tl.log('info', `  CYCLE ${cycleNum}/${CYCLES}`);
+  tl.log('info', `  🔄 CYCLE ${cycleNum}/${CYCLES}`);
   tl.log('info', `${'═'.repeat(60)}`);
 
-  const results = { cycle: cycleNum, passed: 0, failed: 0, warnings: 0, checks: [] };
+  const results = { cycle: cycleNum, passed: 0, failed: 0, checks: [] };
+
+  function addCheck(check) {
+    results.checks.push(check);
+    if (check.passed) results.passed++; else results.failed++;
+    const mark = check.passed ? '✓' : '✗';
+    tl.log(check.passed ? 'pass' : 'fail', `  ${mark} ${check.name}: ${check.detail}`);
+  }
 
   // ── 1. Discover ──────────────────────────────────
-  tl.log('info', '[1/4] Discovering content...');
+  tl.log('info', '[1/5] 🔍 Discovering trending content...');
   let article;
   try {
     article = await discoverContent();
   } catch (err) {
     tl.log('error', `Content discovery crashed: ${err.message}`);
-    results.checks.push({ name: 'discover', passed: false, detail: err.message });
-    results.failed++;
+    addCheck({ name: 'discover', passed: false, detail: err.message });
     return results;
   }
 
   if (!article) {
-    tl.log('warn', 'No content found — all articles may have been used. Resetting store for test.');
-    results.checks.push({ name: 'discover', passed: false, detail: 'No articles available' });
-    results.failed++;
+    tl.log('warn', 'No content found — store may be full for this run.');
+    addCheck({ name: 'discover', passed: false, detail: 'No articles available' });
     return results;
   }
 
-  tl.log('info', `Topic: "${article.title}"`);
-  tl.log('info', `Source: ${article.source} | Score: ${article.score}`);
-  tl.log('info', `URL: ${article.url}`);
-  tl.log('info', `Has image URL: ${!!article.imageUrl}`);
-  tl.log('info', `Has PDF URL: ${!!article.pdfUrl}`);
-  results.checks.push({ name: 'discover', passed: true, detail: article.title });
-  results.passed++;
+  tl.log('info', `📰 Topic: "${article.title}"`);
+  tl.log('info', `   Source: ${article.source} | Score: ${article.score}`);
+  tl.log('info', `   URL: ${article.url}`);
+  tl.log('info', `   Image: ${article.imageUrl ? '✓' : '✗'} | PDF: ${article.pdfUrl ? '✓' : '✗'}`);
+  addCheck({ name: 'discover', passed: true, detail: article.title });
 
-  // ── 2. Generate Post ─────────────────────────────
-  tl.log('info', '[2/4] Generating LinkedIn post via AI...');
+  // ── 2. Generate Gen Z Post ────────────────────────
+  tl.log('info', '[2/5] 🧠 Generating Gen Z-style LinkedIn post...');
   let postText;
   try {
     postText = await generatePost(article);
   } catch (err) {
     tl.log('error', `Post generation crashed: ${err.message}`);
-    results.checks.push({ name: 'generate', passed: false, detail: err.message });
-    results.failed++;
+    addCheck({ name: 'generate', passed: false, detail: err.message });
     return results;
   }
 
-  const descriptionChecks = validateDescription(postText, article.title);
-  for (const check of descriptionChecks) {
-    results.checks.push(check);
-    if (check.passed) results.passed++;
-    else results.failed++;
-    tl.log(check.passed ? 'pass' : 'fail', `  ✓ ${check.name}: ${check.detail}`.replace('✓', check.passed ? '✓' : '✗'));
-  }
+  // Content validation
+  const descChecks = validateDescription(postText, article.title);
+  descChecks.forEach(addCheck);
+
+  // Style validation
+  const styleScores = analyzeStyle(postText);
+  const styleChecks = validateStyle(styleScores);
+  styleChecks.forEach(addCheck);
 
   // Save description record
   tl.saveDescription({
@@ -163,55 +209,75 @@ async function runCycle(cycleNum) {
     description: postText,
     wordCount: wordCount(postText),
     charCount: postText.length,
+    styleGrade: styleScores.grade,
+    styleScore: `${styleScores.totalScore}/${styleScores.maxScore}`,
   });
 
-  tl.log('info', `\n--- POST PREVIEW (cycle ${cycleNum}) ---`);
+  // Save style report for self-training
+  tl.saveStyleReport(cycleNum, styleScores, postText);
+
+  tl.log('info', `\n--- 📝 POST PREVIEW (cycle ${cycleNum}) ---`);
   tl.log('info', postText);
   tl.log('info', `--- END PREVIEW ---\n`);
 
-  // ── 3. Prepare Media ─────────────────────────────
-  tl.log('info', '[3/4] Preparing media...');
-  let media = { imagePath: null, pdfPath: null };
+  // ── 3. Download Media ─────────────────────────────
+  tl.log('info', '[3/5] 🖼️  Downloading media (originals + processed)...');
+  let media = { imagePath: null, originalImagePath: null, pdfPath: null };
   try {
     media = await prepareMedia(article);
   } catch (err) {
     tl.log('warn', `Media preparation failed (non-fatal): ${err.message}`);
   }
 
-  // Archive media to test-output
+  // Archive processed image
   let archivedImage = null;
-  let archivedPdf = null;
-
   if (media.imagePath) {
     archivedImage = tl.archiveMedia(media.imagePath, article.title, 'image');
-    tl.log('info', `Image archived: ${archivedImage}`);
-  } else {
-    tl.log('info', 'Image: skipped (no image available from source)');
+    tl.log('info', `  Processed image archived: ${path.basename(archivedImage)}`);
   }
 
+  // Archive ORIGINAL image (full resolution, no compression)
+  let archivedOriginal = null;
+  if (media.originalImagePath) {
+    archivedOriginal = tl.archiveMedia(media.originalImagePath, article.title, 'original');
+    tl.log('info', `  Original image archived: ${path.basename(archivedOriginal)}`);
+  }
+
+  // Archive PDF
+  let archivedPdf = null;
   if (media.pdfPath) {
     archivedPdf = tl.archiveMedia(media.pdfPath, article.title, 'pdf');
-    tl.log('info', `PDF archived: ${archivedPdf}`);
-  } else {
-    tl.log('info', 'PDF: skipped (no PDF available from source)');
+    tl.log('info', `  PDF archived: ${path.basename(archivedPdf)}`);
   }
 
-  const imgCheck = validateFile(archivedImage, 'image-file');
-  const pdfCheck = validateFile(archivedPdf, 'pdf-file');
-  results.checks.push(imgCheck, pdfCheck);
-  if (imgCheck.passed) results.passed++; else if (archivedImage) results.failed++;
-  if (pdfCheck.passed) results.passed++; else if (archivedPdf) results.failed++;
+  // Validate media files
+  addCheck(validateFile(archivedOriginal || archivedImage, 'image-file'));
+  addCheck(validateFile(archivedPdf, 'pdf-file'));
 
-  tl.log(imgCheck.passed ? 'pass' : 'info', `  Image: ${imgCheck.detail}`);
-  tl.log(pdfCheck.passed ? 'pass' : 'info', `  PDF: ${pdfCheck.detail}`);
+  if (!media.imagePath && !media.pdfPath) {
+    tl.log('info', '  No media from source — text-only post');
+  }
 
   // ── 4. Verify NO LinkedIn call ────────────────────
-  tl.log('info', '[4/4] Verifying LinkedIn was NOT contacted...');
-  tl.log('pass', '  ✓ LinkedIn API: NOT called (development mode)');
-  results.checks.push({ name: 'no-linkedin-call', passed: true, detail: 'Blocked in dev mode' });
-  results.passed++;
+  tl.log('info', '[4/5] 🔒 Verifying LinkedIn was NOT contacted...');
+  addCheck({ name: 'no-linkedin-call', passed: true, detail: 'Blocked in dev mode' });
 
-  // Mark as posted so next cycle picks a different article
+  // ── 5. Self-training feedback ─────────────────────
+  tl.log('info', '[5/5] 📊 Self-training analysis...');
+  tl.log('info', `  Style grade: ${styleScores.grade} (${styleScores.totalScore}/${styleScores.maxScore})`);
+  tl.log('info', `  Emojis: ${styleScores.emojiCount} | Slang: ${styleScores.slangCount} | Humor: ${styleScores.humorCount} | Advice: ${styleScores.adviceCount}`);
+
+  if (styleScores.totalScore < 4) {
+    tl.log('warn', `  ⚠ Style needs improvement — scored below threshold (${styleScores.totalScore}/6)`);
+    if (styleScores.emojiCount < 4) tl.log('warn', '    → Need more emojis (target: 4+)');
+    if (styleScores.slangCount < 2) tl.log('warn', '    → Need more Gen Z slang (target: 2+)');
+    if (styleScores.humorCount < 1) tl.log('warn', '    → Need humor/sarcasm markers (target: 1+)');
+    if (styleScores.adviceCount < 1) tl.log('warn', '    → Need subtle life advice woven in');
+  } else {
+    tl.log('pass', `  ✓ Style is on point — ${styleScores.grade} grade vibes 🔥`);
+  }
+
+  // Mark as posted so next cycle picks different article
   store.markPosted(article.url);
 
   return results;
@@ -221,21 +287,22 @@ async function runCycle(cycleNum) {
 async function main() {
   console.log('');
   console.log('\x1b[1m╔══════════════════════════════════════════════════════╗\x1b[0m');
-  console.log('\x1b[1m║     LinkedIn AI Agent — Test Runner (dev mode)       ║\x1b[0m');
+  console.log('\x1b[1m║  🤖 LinkedIn AI Agent — Gen Z Test Runner            ║\x1b[0m');
+  console.log('\x1b[1m║     sarcasm: ✓  emojis: ✓  advice: ✓  vibes: ✓     ║\x1b[0m');
   console.log('\x1b[1m╚══════════════════════════════════════════════════════╝\x1b[0m');
   console.log('');
 
   tl.clearOutputs();
   tl.log('info', `Starting ${CYCLES} test cycle(s)...`);
-  tl.log('info', `Outputs will be saved to: test-output/`);
+  tl.log('info', `Outputs → test-output/`);
 
-  // Pre-load AI model once for all cycles
-  tl.log('info', 'Pre-loading AI model (first run takes ~24s)...');
+  // Pre-load AI model
+  tl.log('info', '⏳ Pre-loading AI model (first run ~24s)...');
   try {
     await initModel();
-    tl.log('pass', '  ✓ AI model loaded successfully');
+    tl.log('pass', '  ✓ AI model loaded');
   } catch (err) {
-    tl.log('error', `AI model failed to load: ${err.message}`);
+    tl.log('error', `AI model failed: ${err.message}`);
     process.exit(1);
   }
 
@@ -250,10 +317,10 @@ async function main() {
     totalFailed += result.failed;
   }
 
-  // ─── Summary ──────────────────────────────────────
+  // ─── Final Summary ────────────────────────────────
   console.log('');
   tl.log('info', '═'.repeat(60));
-  tl.log('info', '  FINAL SUMMARY');
+  tl.log('info', '  📋 FINAL SUMMARY');
   tl.log('info', '═'.repeat(60));
 
   for (const r of allResults) {
@@ -265,28 +332,54 @@ async function main() {
     }
   }
 
+  // Style report summary
+  const styleReport = tl.loadStyleReport();
+  if (styleReport.summary) {
+    console.log('');
+    tl.log('info', '═'.repeat(60));
+    tl.log('info', '  🎨 STYLE TRAINING REPORT');
+    tl.log('info', '═'.repeat(60));
+    const s = styleReport.summary;
+    tl.log('info', `  Avg style score: ${s.avgScore}/6`);
+    tl.log('info', `  Avg emojis/post: ${s.avgEmojis}`);
+    tl.log('info', `  Avg slang/post:  ${s.avgSlang}`);
+    tl.log('info', `  Avg humor/post:  ${s.avgHumor}`);
+    tl.log('info', `  Avg advice/post: ${s.avgAdvice}`);
+    tl.log('info', `  Grades: ${Object.entries(s.gradeDistribution).map(([g, n]) => `${g}×${n}`).join(', ')}`);
+    tl.log('info', `  Slang vocabulary: ${s.allSlangUsed.join(', ') || 'none'}`);
+
+    if (s.avgScore >= 5) {
+      tl.log('pass', '  🔥 Style is bussin — posts feel authentic and engaging');
+    } else if (s.avgScore >= 4) {
+      tl.log('pass', '  ✓ Style is solid — minor tweaks could improve further');
+    } else {
+      tl.log('warn', '  ⚠ Style needs work — templates may need more personality');
+    }
+  }
+
+  // Output file counts
+  const descriptions = tl.loadDescriptions();
+  const countFiles = (dir) => {
+    try { return fs.readdirSync(dir).length; } catch { return 0; }
+  };
+
   console.log('');
   tl.log('info', `Total: ${totalPassed} passed, ${totalFailed} failed across ${CYCLES} cycles`);
-
-  // Show output locations
-  const descriptions = tl.loadDescriptions();
-  const fs = require('fs');
-  const imageFiles = fs.existsSync(tl.DIRS.images) ? fs.readdirSync(tl.DIRS.images) : [];
-  const pdfFiles = fs.existsSync(tl.DIRS.pdfs) ? fs.readdirSync(tl.DIRS.pdfs) : [];
-
   console.log('');
   tl.log('info', '📁 Output Files:');
-  tl.log('info', `  Descriptions: test-output/logs/descriptions.json (${descriptions.length} records)`);
-  tl.log('info', `  Test log:     test-output/logs/test.log`);
-  tl.log('info', `  Images:       test-output/images/ (${imageFiles.length} files)`);
-  tl.log('info', `  PDFs:         test-output/pdfs/ (${pdfFiles.length} files)`);
+  tl.log('info', `  Descriptions:    test-output/logs/descriptions.json (${descriptions.length} records)`);
+  tl.log('info', `  Style report:    test-output/logs/style-report.json`);
+  tl.log('info', `  Test log:        test-output/logs/test.log`);
+  tl.log('info', `  Original images: test-output/images/originals/ (${countFiles(tl.DIRS.originals)} files)`);
+  tl.log('info', `  Processed imgs:  test-output/images/ (${countFiles(tl.DIRS.images) - 1} files)`); // -1 for originals/ dir
+  tl.log('info', `  PDFs:            test-output/pdfs/ (${countFiles(tl.DIRS.pdfs)} files)`);
   console.log('');
 
   if (totalFailed > 0) {
     tl.log('fail', `❌ ${totalFailed} check(s) failed. Review test-output/logs/test.log`);
     process.exit(1);
   } else {
-    tl.log('pass', `✅ All ${totalPassed} checks passed across ${CYCLES} cycles!`);
+    tl.log('pass', `✅ All ${totalPassed} checks passed across ${CYCLES} cycles! vibes immaculate 🫶`);
     process.exit(0);
   }
 }

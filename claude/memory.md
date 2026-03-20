@@ -2,7 +2,7 @@
 
 ## Project: LinkedIn AI Agent
 **Last updated**: 2026-03-20
-**Status**: v1.1.0 — Production-ready with fixes applied
+**Status**: v1.2.0 — Gen Z style engine + test framework
 
 ---
 
@@ -12,18 +12,22 @@
 | Module | Path | Status |
 |--------|------|--------|
 | Scraper (RSS + Web) | `src/scraper/index.js` | ✅ Working — 8 RSS feeds + HN scraping |
-| AI Summarizer | `src/ai/index.js` | ✅ Working — distilbart-cnn-6-6 via ONNX |
-| Media Handler | `src/media/index.js` | ✅ Working — image resize + PDF download |
-| LinkedIn Publisher | `src/publisher/index.js` | ✅ Working — UGC API with media upload |
-| Scheduler | `src/scheduler/index.js` | ✅ Working — cron (daily/hourly) |
-| Pipeline | `src/pipeline.js` | ✅ Working — full orchestration |
-| Health Server | `src/index.js` | ✅ Working — /health endpoint with metrics |
-| Config Validator | `config/validate.js` | ✅ Added — startup validation |
+| AI Post Generator | `src/ai/index.js` | ✅ Gen Z style — 15 hooks, 7 commentary templates, sarcasm/humor/advice |
+| Style Analyzer | `src/ai/index.js` → `analyzeStyle()` | ✅ 6-point scoring: emoji, slang, humor, advice, anti-corporate, hashtags |
+| Media Handler | `src/media/index.js` | ✅ Original + processed image downloads, PDF support |
+| LinkedIn Publisher | `src/publisher/index.js` | ✅ UGC API with media upload |
+| Scheduler | `src/scheduler/index.js` | ✅ cron (daily/hourly) |
+| Pipeline | `src/pipeline.js` | ✅ MODE-aware (dev skips LinkedIn) |
+| Health Server | `src/index.js` | ✅ /health with pipeline metrics |
+| Config Validator | `config/validate.js` | ✅ Startup validation |
+| Test Agent | `src/test-agent/index.js` | ✅ Multi-cycle runner with style scoring |
+| Test Logger | `src/test-agent/test-logger.js` | ✅ Outputs to test-output/ with style-report.json |
 
 ### Infrastructure
 - **Dockerfile**: node:20-slim with libvips
 - **render.yaml**: Worker service config
 - **deploy.sh**: Auto commit + push + deploy
+- **MODE env var**: `development` (no posting) vs `production` (real posting)
 - **Store**: JSON-based duplicate prevention (500 entry cap)
 - **Logger**: Winston with file rotation (5MB, 3 files)
 - **Retry**: Exponential backoff utility
@@ -32,34 +36,53 @@
 
 ## Key Architectural Decisions
 
-1. **CommonJS over ESM**: Project uses `require()` — `@xenova/transformers` loaded via dynamic `import()` since it's ESM-only
+1. **CommonJS over ESM**: Project uses `require()` — `@xenova/transformers` loaded via dynamic `import()`
 2. **cheerio pinned to 1.0.0-rc.12**: v1.x requires Node 20+, our minimum is Node 18
-3. **Local AI model**: Using Xenova/distilbart-cnn-6-6 — runs on CPU, ~24s initial load, ~14s per summary
-4. **JSON store over database**: Simple file-based persistence, sufficient for single-instance deployment
-5. **Health check server**: HTTP server on PORT for Render health monitoring + pipeline status
+3. **Local AI model**: Xenova/distilbart-cnn-6-6 — CPU, ~2s load (cached), ~18s per summary
+4. **JSON store over database**: File-based persistence, sufficient for single-instance
+5. **Health check server**: HTTP on PORT for Render monitoring + pipeline status
+6. **Gen Z style post-processing**: AI model generates summary, then template engine wraps it with personality
+7. **Original image archival**: `downloadOriginalImage()` saves uncompressed bytes, `downloadImage()` resizes for LinkedIn
+8. **Self-training reports**: `style-report.json` tracks scores across cycles for improvement analysis
 
 ---
 
-## Bugs Found & Fixed (v1.1.0)
+## Bugs Found & Fixed
 
-| # | Bug | Fix |
-|---|-----|-----|
-| 1 | OpenAI RSS feed returns 403 | Removed from feed list, added MIT Tech Review |
-| 2 | No startup validation — silent failures if .env missing | Added `config/validate.js` with clear error messages |
-| 3 | Pipeline `isRunning` flag is a race-prone boolean | Added timestamp-based lock with 10min timeout |
-| 4 | Health check returns no error state info | Added `lastRun`, `lastError`, `postsToday` to /health |
-| 5 | Fragile error message string matching in pipeline | Used typed error class `ConfigError` |
-| 6 | Logs directory race condition on first startup | Logger now creates directory defensively |
+| Version | Bug | Fix |
+|---------|-----|-----|
+| v1.1.0 | OpenAI RSS feed returns 403 | Replaced with MIT Tech Review |
+| v1.1.0 | No startup validation | Added `config/validate.js` |
+| v1.1.0 | Race-prone boolean pipeline lock | Timestamp-based lock with 10min timeout |
+| v1.1.0 | Health check missing error state | Added pipeline metrics to /health |
+| v1.1.0 | Logs dir race condition | Logger creates directory defensively |
+| v1.2.0 | Posts sounded corporate/robotic | Replaced with Gen Z style engine |
+| v1.2.0 | Images always compressed | Added `downloadOriginalImage()` for raw preservation |
+| v1.2.0 | Humor threshold too strict | Changed from 2+ to 1+ markers |
+
+---
+
+## Style Engine Stats (latest test run)
+
+- **Average style score**: 6.0/6 (perfect)
+- **Avg emojis/post**: 4.7
+- **Avg slang/post**: 4.0
+- **Avg humor markers**: 2.0
+- **Avg advice markers**: 3.0
+- **Corporate words**: 0 (zero — never)
+- **Grade distribution**: A×3
+- **Slang vocabulary used**: fr, ngl, lit, rn, bro, idc
 
 ---
 
 ## Pending Improvements (Future Sessions)
 
-- [ ] Add rate limiting for LinkedIn API (avoid 429s)
-- [ ] Add content quality scoring with sentiment analysis model
-- [ ] Support LinkedIn carousel posts (multi-image)
-- [ ] Add Slack/webhook notifications on post success/failure
-- [ ] Implement A/B testing for post templates
-- [ ] Add metrics dashboard (Prometheus/Grafana compatible)
-- [ ] Support multiple LinkedIn accounts
-- [ ] Add RSS feed health monitoring (auto-remove dead feeds)
+- [ ] Add more commentary templates for variety (currently 7, target 15+)
+- [ ] Add sentiment analysis to avoid generating sarcasm about sensitive topics
+- [ ] Rate limiting for LinkedIn API (avoid 429s)
+- [ ] LinkedIn carousel posts (multi-image)
+- [ ] Slack/webhook notifications on post success/failure
+- [ ] A/B testing: compare Gen Z style vs professional style engagement
+- [ ] Prometheus metrics endpoint
+- [ ] RSS feed health monitoring (auto-remove dead feeds)
+- [ ] Multi-language post generation

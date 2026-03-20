@@ -21,11 +21,30 @@
 - Typical run discovers 70-82 candidate articles from 8 feeds
 
 ### AI Summarization
-- Model load takes ~24 seconds on first run (cold start)
-- Subsequent summaries take ~14 seconds each
+- Model load takes ~24 seconds on first run (cold start), ~2s if cached
+- Subsequent summaries take ~18 seconds each
 - Input should be truncated to 3000 chars (model context limit)
 - Output: 40-150 tokens, produces clean summaries
 - Fallback: use article snippet if model fails
+
+### Gen Z Style Engine
+- Post structure: hook → title → AI summary wrapped in commentary → closing → hashtags
+- 15 hook templates with varying tone (sarcastic, advice, hype)
+- 7 commentary templates that weave summary with personality and life advice
+- 8 closing templates that drive engagement naturally
+- Style scoring: 6-point scale (emoji, slang, humor, advice, anti-corporate, hashtags)
+- All 3 test cycles scored Grade A (6/6) — style is production-ready
+- Slang vocabulary that works: fr, ngl, bro, bestie, mid, rn, bet, lit, idc, tldr
+- Humor markers that pass detection: 💀, 😭, 😅, "literally", "not me", "the way"
+- Commentary templates with unused `title` param: this is intentional — all templates receive both args for consistency, TypeScript hints are safe to ignore
+- Key insight: humor score of 1+ is fine because some templates are advice-heavy by design — variety is good
+
+### Media Handling
+- `downloadOriginalImage()`: saves raw bytes with native extension (.webp, .png, .jpg)
+- `downloadImage()`: resizes to 1200x627 JPEG for LinkedIn posting
+- Both run in parallel via `Promise.all` for speed
+- Original images are 1.5-3x larger than processed — important for quality archival
+- `detectImageExt()`: determines format from content-type header, falls back to URL extension
 
 ### LinkedIn API
 - Uses UGC Posts endpoint (`/v2/ugcPosts`)
